@@ -3,7 +3,7 @@ import { assertNotNull, CreateTodoRequest, Todo, TodoParams } from "@the_applica
 import { eq, sql } from "drizzle-orm";
 import { DB, type DrizzleDb } from "@/shared/Db";
 import { TodoNotFoundError } from "./error/todosErrors";
-import { todosTable, type DbTodo } from "./model/todosTable";
+import { type DbTodo, todosTable } from "./model/todosTable";
 
 @injectable()
 export class TodosService {

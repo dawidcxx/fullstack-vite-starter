@@ -1,0 +1,18 @@
+[fmt]
+printWidth = 100
+insertFinalNewline = false
+
+[fmt.sortImports]
+newlinesBetween = false
+order = "asc"
+sortSideEffects = false
+
+[lint.rules]
+"no-duplicate-imports" = "error"
+"no-unused-vars" = ["warn", {
+  args = "after-used",
+  argsIgnorePattern = "^_",
+  varsIgnorePattern = "^_",
+  caughtErrorsIgnorePattern = "^_",
+  destructuredArrayIgnorePattern = "^_",
+}]

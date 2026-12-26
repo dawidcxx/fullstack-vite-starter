@@ -1,6 +1,6 @@
 import "@/global.css";
 import { uuidFromString } from "@the_application_name/common";
-import { useState, StrictMode } from "react";
+import { StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Route, Router, Switch, useLocation } from "wouter";
 import { useLoading } from "@/hooks/useLoading";

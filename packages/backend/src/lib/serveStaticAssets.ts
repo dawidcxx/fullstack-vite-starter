@@ -6,8 +6,8 @@ import {
   CONFIG_PRELUDE_PLACEHOLDER,
   invariant,
   pages,
-  serializeConfigPrelude,
   type RuntimeConfig,
+  serializeConfigPrelude,
 } from "@the_application_name/common";
 import type { Context } from "hono";
 import { createMiddleware } from "hono/factory";

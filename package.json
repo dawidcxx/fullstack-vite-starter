@@ -6,14 +6,20 @@
     "packages/*"
   ],
   "scripts": {
-    "dev": "bun run build:common && bun run dev:backend & bun run dev:web & bun run dev:common",
-    "typecheck": "bun --filter '*' typecheck",
+    "dev": "bun run build:common && bun run --parallel dev:backend dev:web dev:common",
+    "db:up": "cd docker && docker compose up -d",
+    "db:down": "cd docker && docker compose down",
+    "typecheck": "bun run build:common && bun --filter '*' typecheck",
+    "format": "bun fmt",
+    "format:check": "bun fmt --check",
     "dev:backend": "bun --filter @the_application_name/backend dev",
     "dev:web": "bun --filter @the_application_name/web dev",
     "dev:common": "bun --filter @the_application_name/common dev",
+    "build": "bun run --sequential build:common build:web build:backend",
     "build:backend": "bun --filter @the_application_name/backend build",
     "build:web": "bun --filter @the_application_name/web build",
     "build:common": "bun --filter @the_application_name/common build",
-    "test": "bun --filter '*' test"
+    "start": "NODE_ENV=production bun ./packages/backend/dist/main.js",
+    "test": "bun run build:common && bun --filter '*' test"
   }
 }

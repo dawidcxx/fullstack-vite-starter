@@ -4,8 +4,8 @@ import {
   CONFIG_PRELUDE_PLACEHOLDER,
   pages,
   pickViteConfig,
-  serializeConfigPrelude,
   type RuntimeConfig,
+  serializeConfigPrelude,
 } from "@the_application_name/common";
 import react from "@vitejs/plugin-react";
 import { defineConfig, loadEnv, type Plugin } from "vite";

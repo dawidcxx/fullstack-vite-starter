@@ -1,4 +1,4 @@
-import { describe, beforeAll, afterAll, it, expect } from "bun:test";
+import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { TodosService } from "@/features/todos/TodosService";
 import { getIntegrationTestContext, type IntegrationTestCtx } from "./utils/integrationTestContext";
 

@@ -1,4 +1,4 @@
-import { HttpStatusCodes, type HttpStatusCode } from "@the_application_name/common";
+import { type HttpStatusCode, HttpStatusCodes } from "@the_application_name/common";
 import type { Context } from "hono";
 import type { HTTPResponseError } from "hono/types";
 import { serializeError } from "serialize-error";
@@ -43,7 +43,7 @@ export const honoJsErrorHandler = (logger: Logger, errorHandlers: ErrorHandlerEn
   };
 };
 
-type ErrorConstructor<T extends Error = Error> = new (...args: any[]) => T;
+type ErrorConstructor<T extends Error = Error> = new (...args: never[]) => T;
 
 type ErrorHandlerResult = {
   code?: string;

@@ -19,17 +19,17 @@ Opinionated template on how to start a Vite + Bun backend project. Optimized for
 - This is a template repository. Clone it using the "Use this Template" button on GitHub and pull it locally.
 - Rename the repo with the included init script `bun run init.js`.
 - Afterwards, you can delete the script `rm init.js`.
-- (Recommended) Have [nix](https://nixos.org/download/) and [direnv](https://github.com/direnv/direnv) set up.
+- Use Bun 1.5 or newer. `nix develop` provides the pinned version; [direnv](https://github.com/direnv/direnv) can load the shell automatically.
 
 ### Development
 
-- Run background services: `cd docker && docker compose up -d`
+- Run background services: `bun run db:up` (requires Docker Compose)
 - Install dependencies: `bun install`
 - Run in development mode: `bun run dev`
 
 ### Deployment
 
-- On each merge to `main` brach a whole application production image will be published at: `ghcr.io/$username/$repo_name:latest`
+- Production images are published from `main` at `ghcr.io/$username/$repo_name:latest`.
 - By default the following env variables take effect:
   - `PORT` - the http port to bind to, defaults to `8080`
   - `DATABASE_URL` - a running postgres instance
@@ -38,10 +38,23 @@ Opinionated template on how to start a Vite + Bun backend project. Optimized for
 
 ## Key commands
 
-- **Set up DB** `cd docker && docker compose up`
-- **Install packages** `bun install`
-- **Run development server** `bun run dev`
-- **Run tests** `bun test`
+Run these commands from the repository root:
+
+| Command                             | What it does                                                                           |
+| ----------------------------------- | -------------------------------------------------------------------------------------- |
+| `bun install`                       | Install workspace dependencies                                                         |
+| `bun run db:up`                     | Start local services with Docker Compose                                               |
+| `bun run db:down`                   | Stop and remove local service containers, keeping database volumes                     |
+| `bun run dev`                       | Start the backend, frontend, and shared-package watcher                                |
+| `bun run build`                     | Build the shared package, frontend, and backend in order                               |
+| `bun run start`                     | Run the built app in production mode; run `bun run build` first and set `DATABASE_URL` |
+| `bun run test`                      | Run all workspace tests, including the frontend suite                                  |
+| `bun run typecheck`                 | Type-check all workspaces                                                              |
+| `bun lint`                          | Run the built-in linter                                                                |
+| `bun fmt`                           | Format the repository and sort imports                                                 |
+| `bun fmt --check`                   | Check formatting and import order without editing files                                |
+
+The formatter sorts imports in ascending order and keeps side-effect imports in place. CI checks the same import order with the formatter.
 
 ## Project Structure
 

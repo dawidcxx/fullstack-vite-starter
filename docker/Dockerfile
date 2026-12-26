@@ -21,9 +21,7 @@ COPY ./packages/web ./packages/web
 COPY ./packages/common ./packages/common
 
 # Build shared package, frontend and backend
-RUN bun run build:common
-RUN bun run build:web
-RUN bun run build:backend
+RUN bun run build
 
 FROM oven/bun:1-alpine AS runtime
 WORKDIR /app

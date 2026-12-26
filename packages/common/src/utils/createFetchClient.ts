@@ -76,13 +76,13 @@ type RouteArgs<TRoute extends Route> = (TRoute extends {
   params: infer TParams extends GenericSchema;
 }
   ? { params: InferOutput<TParams> }
-  : {}) &
+  : unknown) &
   (TRoute extends { query: infer TQuery extends GenericSchema }
     ? { query: InferOutput<TQuery> }
-    : {}) &
+    : unknown) &
   (TRoute extends { request: infer TRequest extends GenericSchema }
     ? { body: InferOutput<TRequest> }
-    : {});
+    : unknown);
 
 type FetchClient<TContract extends FetchContract> = {
   [TKey in keyof TContract]: RouteMethod<TContract[TKey]>;

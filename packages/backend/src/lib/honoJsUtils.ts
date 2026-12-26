@@ -15,7 +15,10 @@ export function getClientIP(c: Context): string | null {
 
   // Last resort: check raw connection (platform-dependent)
   // Note: This may not work in serverless environments
-  const raw = c.req.raw as any;
+  const raw = c.req.raw as Request & {
+    socket?: { remoteAddress?: string };
+    connection?: { remoteAddress?: string };
+  };
   if (raw.socket?.remoteAddress) {
     return raw.socket.remoteAddress;
   }

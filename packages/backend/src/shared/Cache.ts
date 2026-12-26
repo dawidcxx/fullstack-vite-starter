@@ -1,7 +1,7 @@
 // Basic LRU Cache with TTL
 interface CacheEntry {
   key: string;
-  value: any;
+  value: unknown;
   expiration: number | null; // timestamp in ms, null for infinite
   prev: CacheEntry | null;
   next: CacheEntry | null;
@@ -18,7 +18,7 @@ export class Cache {
     this.cache = new Map();
   }
 
-  get(key: string): any | undefined {
+  get(key: string): unknown {
     const entry = this.cache.get(key);
     if (!entry) return undefined;
     if (this.isExpired(entry)) {
@@ -32,7 +32,7 @@ export class Cache {
     return entry.value;
   }
 
-  set(key: string, value: any, ttlMs?: number): void {
+  set(key: string, value: unknown, ttlMs?: number): void {
     const existing = this.cache.get(key);
     if (existing) {
       existing.value = value;

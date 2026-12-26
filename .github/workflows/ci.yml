@@ -26,14 +26,11 @@ jobs:
       - name: Install dependencies
         run: nix develop --command bun install --frozen-lockfile
 
-      - name: Build common
-        run: nix develop --command bun run build:common
-
       - name: Check formatting
-        run: nix develop --command format-check
+        run: nix develop --command bun run format:check
 
       - name: Lint
-        run: nix develop --command lint
+        run: nix develop --command bun lint
 
       - name: Typecheck
         run: nix develop --command bun run typecheck
