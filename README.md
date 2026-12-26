@@ -40,19 +40,19 @@ Opinionated template on how to start a Vite + Bun backend project. Optimized for
 
 Run these commands from the repository root:
 
-| Command                             | What it does                                                                           |
-| ----------------------------------- | -------------------------------------------------------------------------------------- |
-| `bun install`                       | Install workspace dependencies                                                         |
-| `bun run db:up`                     | Start local services with Docker Compose                                               |
-| `bun run db:down`                   | Stop and remove local service containers, keeping database volumes                     |
-| `bun run dev`                       | Start the backend, frontend, and shared-package watcher                                |
-| `bun run build`                     | Build the shared package, frontend, and backend in order                               |
-| `bun run start`                     | Run the built app in production mode; run `bun run build` first and set `DATABASE_URL` |
-| `bun run test`                      | Run all workspace tests, including the frontend suite                                  |
-| `bun run typecheck`                 | Type-check all workspaces                                                              |
-| `bun lint`                          | Run the built-in linter                                                                |
-| `bun fmt`                           | Format the repository and sort imports                                                 |
-| `bun fmt --check`                   | Check formatting and import order without editing files                                |
+| Command             | What it does                                                                           |
+| ------------------- | -------------------------------------------------------------------------------------- |
+| `bun install`       | Install workspace dependencies                                                         |
+| `bun run db:up`     | Start local services with Docker Compose                                               |
+| `bun run db:down`   | Stop and remove local service containers, keeping database volumes                     |
+| `bun run dev`       | Start the backend, frontend, and shared-package watcher                                |
+| `bun run build`     | Build the shared package, frontend, and backend in order                               |
+| `bun run start`     | Run the built app in production mode; run `bun run build` first and set `DATABASE_URL` |
+| `bun run test`      | Run all workspace tests, including the frontend suite                                  |
+| `bun run typecheck` | Type-check all workspaces                                                              |
+| `bun lint`          | Run the built-in linter                                                                |
+| `bun fmt`           | Format the repository and sort imports                                                 |
+| `bun fmt --check`   | Check formatting and import order without editing files                                |
 
 The formatter sorts imports in ascending order and keeps side-effect imports in place. CI checks the same import order with the formatter.
 

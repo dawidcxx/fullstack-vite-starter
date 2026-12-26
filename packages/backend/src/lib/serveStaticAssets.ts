@@ -1,18 +1,27 @@
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { isAbsolute, relative, resolve } from "node:path";
+import { extname, isAbsolute, resolve } from "node:path";
 import {
   CONFIG_PRELUDE_PLACEHOLDER,
+  getSpaFallbackPage,
   invariant,
   pages,
   type RuntimeConfig,
   serializeConfigPrelude,
 } from "@the_application_name/common";
-import type { Context } from "hono";
 import { createMiddleware } from "hono/factory";
 
-const isProduction = () => process.env["NODE_ENV"] === "production";
+const pageEntries = Object.entries(pages);
+const indexPath = `/${pages["/"]}`;
+
+type StaticFile = {
+  diskPath: string;
+  cached?: {
+    content: Uint8Array;
+    etag: string;
+  };
+};
 
 export const serveStaticAssets = (
   absoluteStaticAssetsPath: string,
@@ -22,181 +31,97 @@ export const serveStaticAssets = (
     isAbsolute(absoluteStaticAssetsPath),
     "serveStaticAssets: absoluteStaticAssetsPath must be an absolute path",
   );
-  const pageEntries = Object.entries(pages);
-  const indexHtmlPath = resolve(absoluteStaticAssetsPath, pages["/"]);
-  const isBuilt = existsSync(indexHtmlPath);
 
-  if (!isBuilt) {
-    const pageRoutes = new Set(pageEntries.map(([route]) => normalizeRoutePath(route)));
+  const files = new Map<string, StaticFile>();
+  if (existsSync(resolve(absoluteStaticAssetsPath, pages["/"]))) {
+    indexFiles(absoluteStaticAssetsPath, files);
+  }
+  const hasFrontend = files.has(indexPath);
+  if (hasFrontend) renderPages(files, runtimeConfig);
 
-    return createMiddleware(async (ctx, next) => {
-      if (
-        (ctx.req.method === "GET" || ctx.req.method === "HEAD") &&
-        pageRoutes.has(normalizeRoutePath(ctx.req.path))
-      ) {
+  return createMiddleware(async (ctx, next) => {
+    const { method } = ctx.req;
+    if (method !== "GET" && method !== "HEAD") return next();
+
+    const path = ctx.req.path.replace(/\/+$/, "") || "/";
+    if (path === "/api" || path.startsWith("/api/")) return next();
+
+    if (!hasFrontend) {
+      if (pageEntries.some(([route]) => route === path)) {
         return ctx.text("Missing frontend assets", 404);
       }
       return next();
-    });
-  }
-
-  const assetLookupMap = new Map<string, string>();
-
-  for (const [route, htmlFileName] of pageEntries) {
-    const normalizedRoute = normalizeRoutePath(route);
-    const htmlFilePath = resolve(absoluteStaticAssetsPath, htmlFileName);
-
-    assetLookupMap.set(normalizedRoute, htmlFilePath);
-
-    if (normalizedRoute !== "/") {
-      assetLookupMap.set(`${normalizedRoute}/`, htmlFilePath);
     }
-  }
 
-  collectStaticAssets(absoluteStaticAssetsPath, assetLookupMap);
-
-  const pagePrefixEntries = pageEntries
-    .filter(([route]) => route !== "/")
-    .map(
-      ([route, htmlFileName]) => [route, resolve(absoluteStaticAssetsPath, htmlFileName)] as const,
-    );
-
-  const pageCache = new Map<string, CachedFile>();
-  for (const [, htmlFileName] of pageEntries) {
-    const htmlFilePath = resolve(absoluteStaticAssetsPath, htmlFileName);
-    const cached = renderHtmlFile(htmlFilePath, runtimeConfig);
-    if (cached) pageCache.set(htmlFilePath, cached);
-  }
-
-  return createMiddleware(async (ctx, next) => {
-    if (ctx.req.path.startsWith("/api")) return next();
-    if (ctx.req.method !== "GET" && ctx.req.method !== "HEAD") return next();
-
-    if (isProduction() && ctx.req.path.endsWith(".map")) {
+    if (path.endsWith(".map") && process.env["NODE_ENV"] === "production") {
       return ctx.text("Not Found", 404);
     }
 
-    const filePath =
-      assetLookupMap.get(ctx.req.path) ?? assetLookupMap.get(normalizeRoutePath(ctx.req.path));
+    const fallbackPage = files.has(path) ? undefined : getSpaFallbackPage(path);
+    const filePath = fallbackPage ? `/${fallbackPage}` : path;
+    const file = files.get(filePath);
+    if (!file) return ctx.text("Not Found", 404);
 
-    if (filePath) {
-      return serveFile(ctx, filePath, absoluteStaticAssetsPath, pageCache.get(filePath));
-    }
-
-    for (const [prefix, htmlPath] of pagePrefixEntries) {
-      if (ctx.req.path.startsWith(`${prefix}/`)) {
-        return serveFile(ctx, htmlPath, absoluteStaticAssetsPath, pageCache.get(htmlPath));
-      }
-    }
-
-    if (
-      ctx.req.path.endsWith(".js") ||
-      ctx.req.path.endsWith(".css") ||
-      ctx.req.path.endsWith(".map")
-    ) {
+    try {
+      file.cached ??= cacheContent(await readFile(file.diskPath));
+    } catch {
       return ctx.text("Not Found", 404);
     }
 
-    return serveFile(ctx, indexHtmlPath, absoluteStaticAssetsPath, pageCache.get(indexHtmlPath));
+    const { content, etag } = file.cached;
+    const headers = {
+      "Content-Type": mimeTypes[extname(filePath)] ?? "application/octet-stream",
+      "Cache-Control": cacheControl(filePath),
+      ETag: etag,
+    };
+    if (ctx.req.header("If-None-Match") === etag) {
+      return new Response(null, { status: 304, headers });
+    }
+    return new Response(method === "HEAD" ? null : content, { headers });
   });
 };
 
-function collectStaticAssets(
-  absoluteStaticAssetsPath: string,
-  assetLookupMap: Map<string, string> = new Map(),
-  dirPath?: string,
-) {
-  for (const entry of readdirSync(dirPath ?? absoluteStaticAssetsPath, { withFileTypes: true })) {
-    const fullPath = resolve(dirPath ?? absoluteStaticAssetsPath, entry.name);
+function indexFiles(directory: string, files: Map<string, StaticFile>, prefix = "") {
+  for (const entry of readdirSync(directory, { withFileTypes: true })) {
+    const path = `${prefix}/${entry.name}`;
+    const diskPath = resolve(directory, entry.name);
     if (entry.isDirectory()) {
-      collectStaticAssets(absoluteStaticAssetsPath, assetLookupMap, fullPath);
-      continue;
+      indexFiles(diskPath, files, path);
+    } else if (entry.isFile()) {
+      files.set(path, { diskPath });
     }
-    const requestPath = `/${fullPath
-      .slice(absoluteStaticAssetsPath.length)
-      .replace(/\\/g, "/")
-      .replace(/^\/+/, "")}`;
-    assetLookupMap.set(requestPath, fullPath);
   }
 }
 
-type CachedFile = {
-  content: Uint8Array;
-  etag: string;
-};
+function renderPages(files: Map<string, StaticFile>, runtimeConfig: RuntimeConfig) {
+  const prelude = serializeConfigPrelude(runtimeConfig);
+  const encoder = new TextEncoder();
+  for (const [, fileName] of pageEntries) {
+    const path = `/${fileName}`;
+    const file = files.get(path);
+    if (!file) continue;
 
-function renderHtmlFile(filePath: string, runtimeConfig: RuntimeConfig): CachedFile | null {
-  let template: string;
-  try {
-    template = readFileSync(filePath, "utf8");
-  } catch {
-    return null;
+    try {
+      const template = readFileSync(file.diskPath, "utf8");
+      const html = template.replaceAll(CONFIG_PRELUDE_PLACEHOLDER, () => prelude);
+      file.cached = cacheContent(encoder.encode(html));
+    } catch {
+      // An unreadable page must not fall through to serving its raw template.
+      files.delete(path);
+    }
   }
-
-  const html = template.replaceAll(
-    CONFIG_PRELUDE_PLACEHOLDER,
-    serializeConfigPrelude(runtimeConfig),
-  );
-
-  return createCachedFile(new TextEncoder().encode(html));
 }
 
-function createCachedFile(content: Uint8Array): CachedFile {
+function cacheContent(content: Uint8Array) {
   return {
     content,
     etag: `"${createHash("sha1").update(content).digest("base64url")}"`,
   };
 }
 
-const fileCache = new Map<string, CachedFile>();
-
-async function serveFile(
-  ctx: Context,
-  filePath: string,
-  root: string,
-  preloaded?: CachedFile,
-): Promise<Response> {
-  if (!isUnderRoot(filePath, root)) {
-    return new Response("Not Found", { status: 404 });
-  }
-
-  let cached = preloaded ?? fileCache.get(filePath);
-  if (!cached) {
-    let content: Uint8Array;
-    try {
-      content = await readFile(filePath);
-    } catch {
-      return new Response("Not Found", { status: 404 });
-    }
-    cached = createCachedFile(content);
-    fileCache.set(filePath, cached);
-  }
-
-  const headers: Record<string, string> = {
-    "Content-Type": getContentType(filePath),
-    "Cache-Control": getCacheControl(filePath, root),
-    ETag: cached.etag,
-  };
-
-  if (ctx.req.header("If-None-Match") === cached.etag) {
-    return new Response(null, { status: 304, headers });
-  }
-
-  if (ctx.req.method === "HEAD") {
-    return new Response(null, { status: 200, headers });
-  }
-
-  return new Response(cached.content, { headers });
-}
-
-function getCacheControl(filePath: string, root: string): string {
-  if (filePath.endsWith(".html")) {
-    return "no-cache";
-  }
-  const relativePath = relative(root, filePath).replace(/\\/g, "/");
-  if (relativePath.startsWith("assets/")) {
-    return "public, max-age=31536000, immutable";
-  }
+function cacheControl(path: string): string {
+  if (path.endsWith(".html")) return "no-cache";
+  if (path.startsWith("/assets/")) return "public, max-age=31536000, immutable";
   return "public, max-age=3600";
 }
 
@@ -213,20 +138,3 @@ const mimeTypes: Record<string, string> = {
   ".woff": "font/woff",
   ".map": "application/json",
 };
-
-function getContentType(filePath: string): string {
-  const dotIdx = filePath.lastIndexOf(".");
-  if (dotIdx === -1) return "application/octet-stream";
-  return mimeTypes[filePath.slice(dotIdx)] ?? "application/octet-stream";
-}
-
-function normalizeRoutePath(path: string) {
-  if (path === "/") return path;
-  const normalizedPath = path.replace(/\/+$/, "");
-  return normalizedPath === "" ? "/" : normalizedPath;
-}
-
-function isUnderRoot(filePath: string, root: string): boolean {
-  const rel = relative(root, filePath);
-  return !rel.startsWith("..") && !isAbsolute(rel);
-}

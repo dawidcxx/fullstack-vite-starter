@@ -2,6 +2,7 @@ import { resolve } from "node:path";
 import tailwindcss from "@tailwindcss/vite";
 import {
   CONFIG_PRELUDE_PLACEHOLDER,
+  getSpaFallbackPage,
   pages,
   pickViteConfig,
   type RuntimeConfig,
@@ -17,6 +18,7 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, rootDir, "VITE_");
 
   return {
+    appType: "mpa",
     plugins: [
       mpaSubrouteFallbackPlugin(),
       runtimeConfigPreludePlugin(pickViteConfig(env)),
@@ -25,7 +27,7 @@ export default defineConfig(({ mode }) => {
     ],
     server: {
       proxy: {
-        "/api": "http://localhost:8080",
+        "^/api(?:[/?]|$)": "http://localhost:8080",
       },
     },
     resolve: {
@@ -50,28 +52,33 @@ function mpaSubrouteFallbackPlugin(): Plugin {
   return {
     name: "mpa-subroute-fallback",
     configureServer(server) {
-      server.middlewares.use((req, _res, next) => {
-        if (!req.url) return next();
-        const url = new URL(req.url, `http://${req.headers.host ?? "localhost"}`);
-        if (url.pathname.includes(".")) return next();
-        for (const route of Object.keys(pages)) {
-          if (route !== "/" && (url.pathname === route || url.pathname.startsWith(`${route}/`))) {
-            req.url = route + url.search;
-            return next();
-          }
-        }
-        next();
-      });
+      // Let Vite handle assets, the API proxy, and existing HTML entries first.
+      return () => {
+        server.middlewares.use((req, _res, next) => {
+          if (!req.url || (req.method !== "GET" && req.method !== "HEAD")) return next();
+          const accept = req.headers.accept;
+          if (accept && !accept.includes("text/html") && !accept.includes("*/*")) return next();
+
+          const url = new URL(req.url, "http://localhost");
+          if (url.pathname.endsWith(".html")) return next();
+
+          const path = url.pathname.replace(/\/+$/, "") || "/";
+          const page = getSpaFallbackPage(path);
+          if (page) req.url = `/${page}${url.search}`;
+          return next();
+        });
+      };
     },
   };
 }
 
 function runtimeConfigPreludePlugin(runtimeConfig: RuntimeConfig): Plugin {
+  const prelude = serializeConfigPrelude(runtimeConfig);
   return {
     name: "runtime-config-prelude",
     apply: "serve",
     transformIndexHtml(html) {
-      return html.replace(CONFIG_PRELUDE_PLACEHOLDER, serializeConfigPrelude(runtimeConfig));
+      return html.replaceAll(CONFIG_PRELUDE_PLACEHOLDER, () => prelude);
     },
   };
 }

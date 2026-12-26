@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { CONFIG_PRELUDE_PLACEHOLDER } from "@the_application_name/common";
@@ -30,6 +30,7 @@ describe("serveStaticAssets (built dist)", () => {
     const rootHtml = await root.text();
     expect(rootHtml).toContain('"VITE_EXAMPLE":"example-value"');
     expect(rootHtml).toContain('"VITE_OTHER":"other-value"');
+    expect(rootHtml).toContain('"VITE_LITERAL":"$&"');
     expect(rootHtml).not.toContain(CONFIG_PRELUDE_PLACEHOLDER);
 
     const design = await app.request("/design");
@@ -86,6 +87,14 @@ describe("serveStaticAssets (built dist)", () => {
 
     const css = await app.request("/assets/missing.css");
     expect(css.status).toBe(404);
+
+    const nestedModule = await app.request("/design/missing.mjs");
+    expect(nestedModule.status).toBe(404);
+  });
+
+  it("does not index symlinked assets", async () => {
+    const res = await app.request("/assets/link.js");
+    expect(res.status).toBe(404);
   });
 
   it("falls back to the root SPA for unknown non-asset routes", async () => {
@@ -99,10 +108,19 @@ describe("serveStaticAssets (built dist)", () => {
     expect(await res.text()).toBe("NEXT");
   });
 
+  it("serves frontend routes that merely start with the letters api", async () => {
+    const res = await app.request("/apiary");
+    expect(res.status).toBe(200);
+    expect(await res.text()).toContain("ROOT_INDEX");
+  });
+
   it("hides source maps in production", async () => {
     await withNodeEnv("production", async () => {
       const res = await app.request("/assets/app-abc12345.js.map");
       expect(res.status).toBe(404);
+
+      const withTrailingSlash = await app.request("/assets/app-abc12345.js.map/");
+      expect(withTrailingSlash.status).toBe(404);
     });
   });
 
@@ -164,6 +182,7 @@ function buildApp(distPath: string): Hono {
     serveStaticAssets(distPath, {
       VITE_EXAMPLE: "example-value",
       VITE_OTHER: "other-value",
+      VITE_LITERAL: "$&",
     }),
   );
   app.get("*", (c) => c.text("NEXT"));
@@ -177,6 +196,7 @@ function createBuiltDist(): BuiltDist {
     mkdirSync(dirname(fullPath), { recursive: true });
     writeFileSync(fullPath, content);
   }
+  symlinkSync("app-abc12345.js", join(path, "assets/link.js"));
   return {
     path,
     dispose: () => rmSync(path, { recursive: true, force: true }),
