@@ -23,7 +23,7 @@ Opinionated template on how to start a Vite + Bun backend project. Optimized for
 
 ### Development
 
-- Run background services: `bun run db:up` (requires Docker Compose)
+- Run background services: `bun run deps:up` (requires Docker Compose)
 - Install dependencies: `bun install`
 - Run in development mode: `bun run dev`
 
@@ -43,8 +43,8 @@ Run these commands from the repository root:
 | Command             | What it does                                                                           |
 | ------------------- | -------------------------------------------------------------------------------------- |
 | `bun install`       | Install workspace dependencies                                                         |
-| `bun run db:up`     | Start local services with Docker Compose                                               |
-| `bun run db:down`   | Stop and remove local service containers, keeping database volumes                     |
+| `bun run deps:up`   | Start local services with Docker Compose                                               |
+| `bun run deps:down` | Stop and remove local service containers, keeping database volumes                     |
 | `bun run dev`       | Start the backend, frontend, and shared-package watcher                                |
 | `bun run build`     | Build the shared package, frontend, and backend in order                               |
 | `bun run start`     | Run the built app in production mode; run `bun run build` first and set `DATABASE_URL` |
@@ -74,6 +74,6 @@ import { configService } from "@/lib/config";
 const apiUrl = configService.get("VITE_API_URL");
 ```
 
-In development, Vite injects the values into `window.__APP_CONFIG__` while serving HTML. In production, the backend injects them once at startup and caches the rendered pages. Changing a `VITE_*` value only requires restarting the backend, not rebuilding the frontend.
+In development, `fullViteGluePlugin` injects the values into HTML while Vite serves it. In production, `registerFrontend` injects them into built HTML. Changing a `VITE_*` value only requires restarting the server, not rebuilding the frontend.
 
 Never use a `VITE_` prefix for secrets: every `VITE_*` value is sent to the browser.

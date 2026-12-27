@@ -35,10 +35,10 @@ When adding new SPAs:
 
 ## Frontend runtime config
 
-All `VITE_*` environment variables are serialized into `window.__APP_CONFIG__` at HTML serve time.
+All `VITE_*` environment variables are injected into HTML at serve time by `fullstack-vite-glue`.
 
-- Development: the `runtime-config-prelude` Vite plugin injects the prelude from `loadEnv`.
-- Production: the backend injects the prelude once at startup, caches the rendered HTML, and serves it without per-request templating.
+- Development: `fullViteGluePlugin` injects them while Vite serves HTML.
+- Production: `registerFrontend` injects them into built HTML.
 - Read values synchronously through `configService` in `packages/web/src/lib/config.ts`.
-- Keys keep their `VITE_` names in the prelude.
+- Keys keep their `VITE_` names in the injected config.
 - Never give a secret a `VITE_` prefix; every `VITE_*` value is sent to the browser.

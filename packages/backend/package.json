@@ -16,6 +16,7 @@
     "@the_application_name/common": "workspace:*",
     "date-fns": "^4.1.0",
     "drizzle-orm": "^0.45.1",
+    "fullstack-vite-glue": "^0.1.2",
     "hono": "^4.13.13",
     "postgres": "^3.4.5",
     "serialize-error": "^13.0.1",

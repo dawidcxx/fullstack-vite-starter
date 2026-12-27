@@ -1,17 +1,7 @@
-import type { RuntimeConfig } from "@the_application_name/common";
-
-declare global {
-  interface Window {
-    __APP_CONFIG__?: RuntimeConfig;
-  }
-}
-
-function fromPrelude(key: `VITE_${string}`): string | undefined {
-  return window.__APP_CONFIG__?.[key];
-}
+import { getConfig } from "fullstack-vite-glue/client";
 
 function getViteConfig(key: `VITE_${string}`): string {
-  const value = fromPrelude(key);
+  const value = getConfig(key);
   if (!value) {
     throw new Error(`Missing runtime config: ${key}`);
   }
