@@ -1,6 +1,6 @@
 # Fullstack Vite Template
 
-Opinionated template on how to start a Vite + Bun backend project. Optimized for resource efficiency and security. 
+Opinionated template on how to start a Vite + Bun backend project. Optimized for resource efficiency and security.
 No nextjs vendor lock-in needed
 
 ## How to use

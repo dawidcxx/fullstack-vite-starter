@@ -2,7 +2,6 @@ import { Container } from "@needle-di/core";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { TodosApi } from "./features/todos/TodosApi";
-import { Logger } from "./lib/Logger";
 import { BackendApi } from "./shared/BackendApi";
 import { Cache } from "./shared/Cache";
 import { Config } from "./shared/Config";
