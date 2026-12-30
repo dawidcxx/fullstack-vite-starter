@@ -2,43 +2,18 @@
 
 ## Dev server
 
-Assume a dev server is already running at `http://localhost:5173` (Vite HMR) and the backend at `http://localhost:8080`. Prompt the user to run `bun run dev` if not.
+Expect Vite at `http://localhost:5173`. It proxies `/api` to the backend on `PORT` (default `8080`).
 
-Running `bun run dev` concurrently starts:
-
-- `bun run dev:backend` — Hono API server on `:8080`
-- `bun run dev:web` — Vite dev server (TSX served directly, HMR)
-- `bun run dev:common` — watch-mode rebuild of `packages/common`
-
-The Vite dev server proxies `/api` → `http://localhost:8080`.
+If the servers are down, ask the user to run `bun run dev` from the repo root. It starts the backend, Vite, and the `packages/common` watcher.
 
 ## Adding a feature
 
-If a brand new feature is requested, start by modeling the domain first (see `docs/domain-modeling-playbook.md`), then follow `docs/backend-feature-playbook.md` for wiring it into the backend.
+For a new feature, start with the [domain modeling playbook](docs/domain-modeling-playbook.md), then follow the [backend feature playbook](docs/backend-feature-playbook.md).
 
-## Multi-page (SPA-per-route) routing
+## Frontend routing
 
-This project serves multiple SPAs from a single Vite dev server:
-
-- `/` → `index.html` (root SPA, todo demo)
-- `/design` → `design.html` (UI sandbox SPA)
-
-Both dev (Vite) and production (backend `serveStaticAssets`) serve the correct page HTML for sub-routes. For example, `/design/components` correctly serves `design.html`, not `index.html`.
-
-Dev-mode routing is handled by the `mpa-subroute-fallback` Vite plugin in `packages/web/vite.config.ts`.
-Production routing is handled by prefix matching in `packages/backend/src/lib/serveStaticAssets.ts`.
-
-When adding new SPAs:
-
-1. Add the URL→HTML mapping to `packages/common/src/consts/pages.ts`
-2. This automatically configures both Vite dev routing and production static asset serving
+Add new SPA routes in [`packages/common/src/consts/pages.ts`](packages/common/src/consts/pages.ts). The same map drives Vite's dev routing and build inputs, and the backend's production routing. Map the base route and any subroutes, as `/design` and `/design/*` do for `design.html`.
 
 ## Frontend runtime config
 
-All `VITE_*` environment variables are injected into HTML at serve time by `fullstack-vite-glue`.
-
-- Development: `fullViteGluePlugin` injects them while Vite serves HTML.
-- Production: `registerFrontend` injects them into built HTML.
-- Read values synchronously through `configService` in `packages/web/src/lib/config.ts`.
-- Keys keep their `VITE_` names in the injected config.
-- Never give a secret a `VITE_` prefix; every `VITE_*` value is sent to the browser.
+Read `VITE_*` values synchronously with `configService.get("VITE_…")` in [`packages/web/src/lib/config.ts`](packages/web/src/lib/config.ts). Dev and production both inject these values into the HTML at serve time. Keep secrets out of `VITE_*`.
