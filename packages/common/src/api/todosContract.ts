@@ -1,9 +1,16 @@
-import { array, InferOutput, minLength, object, pipe, string } from "valibot";
+import { oc } from "@orpc/contract";
+import { openapi } from "@orpc/openapi";
+import { array, InferOutput, isoTimestamp, minLength, object, pipe, string } from "valibot";
 import { Uuid } from "../domain/core/Uuid";
 import { Todo } from "../domain/todo/Todo";
 
+export const TodoResponse = object({
+  ...Todo.entries,
+  createdAt: pipe(string(), isoTimestamp()),
+});
+
 export const TodoListResponse = object({
-  todos: array(Todo),
+  todos: array(TodoResponse),
 });
 
 export const CreateTodoRequest = object({
@@ -15,25 +22,26 @@ export const TodoParams = object({
 });
 
 export const todosContract = {
-  list: {
-    method: "GET",
-    path: "/todos",
-    response: TodoListResponse,
-  },
-  create: {
-    method: "POST",
-    path: "/todos",
-    request: CreateTodoRequest,
-    response: Todo,
-  },
-  toggle: {
-    method: "PATCH",
-    path: "/todos/:id/toggle",
-    params: TodoParams,
-    response: Todo,
-  },
-} as const;
+  list: oc.meta(openapi({ method: "GET", path: "/todos" })).output(TodoListResponse),
+  create: oc
+    .meta(
+      openapi({
+        method: "POST",
+        path: "/todos",
+        inputStructure: "detailed",
+        successStatus: 201,
+      }),
+    )
+    .input(object({ body: CreateTodoRequest }))
+    .output(TodoResponse),
+  toggle: oc
+    .meta(openapi({ method: "PATCH", path: "/todos/{id}/toggle", inputStructure: "detailed" }))
+    .input(object({ params: TodoParams }))
+    .output(TodoResponse)
+    .errors({ NOT_FOUND: { data: TodoParams } }),
+};
 
+export type TodoResponse = InferOutput<typeof TodoResponse>;
 export type TodoListResponse = InferOutput<typeof TodoListResponse>;
 export type CreateTodoRequest = InferOutput<typeof CreateTodoRequest>;
 export type TodoParams = InferOutput<typeof TodoParams>;

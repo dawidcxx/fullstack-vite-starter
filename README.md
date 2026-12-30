@@ -23,6 +23,8 @@ Opinionated template on how to start a Vite + Bun backend project. Optimized for
 
 ### Development
 
+- Copy `.env.example` to `.env` at the repository root. `PORT` sets both the backend listener and Vite's API proxy target (default `8080`). Only `VITE_*` values are exposed to the browser.
+- The dev scripts load `.env` before starting either server. For duplicate keys, exported variables win over `.env`, and those values win over Vite's mode-specific files.
 - Run background services: `bun run deps:up` (requires Docker Compose)
 - Install dependencies: `bun install`
 - Run in development mode: `bun run dev`
@@ -47,7 +49,7 @@ Run these commands from the repository root:
 | `bun run deps:down` | Stop and remove local service containers, keeping database volumes                     |
 | `bun run dev`       | Start the backend, frontend, and shared-package watcher                                |
 | `bun run build`     | Build the shared package, frontend, and backend in order                               |
-| `bun run start`     | Run the built app in production mode; run `bun run build` first and set `DATABASE_URL` |
+| `bun run start`     | Run the built app in production mode without loading `.env`; set `DATABASE_URL` in the environment |
 | `bun run test`      | Run all workspace tests, including the frontend suite                                  |
 | `bun run typecheck` | Type-check all workspaces                                                              |
 | `bun lint`          | Run the built-in linter                                                                |
@@ -55,6 +57,12 @@ Run these commands from the repository root:
 | `bun fmt --check`   | Check formatting and import order without editing files                                |
 
 The formatter sorts imports in ascending order and keeps side-effect imports in place. CI checks the same import order with the formatter.
+
+Generate the OpenAPI spec from the shared contract without running the backend:
+
+```sh
+bun --cwd packages/common run --silent openapi > openapi.json
+```
 
 ## Project Structure
 

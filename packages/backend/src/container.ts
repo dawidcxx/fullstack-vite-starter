@@ -2,6 +2,8 @@ import { Container } from "@needle-di/core";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { TodosApi } from "./features/todos/TodosApi";
+import { Logger } from "./lib/Logger";
+import { BackendApi } from "./shared/BackendApi";
 import { Cache } from "./shared/Cache";
 import { Config } from "./shared/Config";
 import { DB, DB_SQL, type Sql } from "./shared/Db";
@@ -34,21 +36,13 @@ export function createContainer(): Container {
       return drizzle(container.get(DB_SQL) as Sql);
     },
   });
+  container.bind(BackendApi);
   container.bind(HttpServer);
 
   // Todos feature
   container.bind(TodosApi);
 
   // Initables
-  container.bind({
-    multi: true,
-    provide: OnInit,
-    useClass: class implements OnInit {
-      async init() {
-        console.log("Example init hook, remove me later");
-      }
-    },
-  });
   container.bind({
     multi: true,
     provide: OnInit,

@@ -4,7 +4,7 @@ Domain-first design. Model the domain before writing backend features, database 
 
 ## Workflow: design the domain with an LLM
 
-Before adding a feature, describe the domain to your LLM and iterate on the model first. Ask the LLM to write domain types in `packages/common/src/domain/`. Once the domain shape is solid, follow the backend feature playbook and API contract patterns — they all reference the domain root.
+Before adding a feature, describe the domain to your LLM and iterate on the model first. Ask the LLM to write domain types in `packages/common/src/domain/`. Once the domain shape is solid, follow the [backend feature playbook](backend-feature-playbook.md) to define the shared oRPC contract and bind it to the service.
 
 ## Structure
 
@@ -28,7 +28,7 @@ Foundation types used across feature domains. Add new leaf value types here when
 Existing core types:
 
 - **`Uuid`** — branded `string & { __type: "UUID" }` with valibot validation and helpers (`generateId`, `uuidFromString`, `isUuid`, etc.)
-- **`JsDate`** — valibot schema that deserializes strings/numbers into `Date` objects, so dates survive JSON round-trips between backend and frontend
+- **`JsDate`** — valibot schema that accepts `Date` values and deserializes strings/numbers into `Date` objects for domain use
 - **`JsonObject`** — recursive JSON type; prefer structured domain types over this unless the data is truly opaque
 
 ## Feature domain roots
@@ -58,7 +58,7 @@ Key patterns to follow:
 
 2. **Use core types** — reach for `Uuid`, `JsDate`, etc. from `domain/core/` before defining new primitives. Only add a new leaf value type to `core/` when the existing ones don't cover the semantics (e.g., an ISO 8601 string type).
 
-3. **Domain roots are trees** — the top-level object should be directly serializable via `JSON.stringify` / `JSON.parse`. No circular references, no class instances (other than `Date` which `JsDate` handles). This ensures seamless transfer between backend and frontend over HTTP.
+3. **Domain roots are trees** — avoid circular references and class instances other than `Date`. The HTTP contract describes the JSON representation separately when it differs from the domain model.
 
 4. **Utility functions belong to the domain** — add helper functions alongside the domain root when they express domain logic (e.g., `isOverdue(todo)`, `displayName(user)`). These live in the same file or a sibling file in the domain folder.
 
@@ -67,30 +67,30 @@ Key patterns to follow:
 ```
 domain/ (common package)
     │
-    ├── api/ contracts reference domain types for request/response shapes
+    ├── api/ contracts reuse domain fields and describe the HTTP wire shape
     │
-    ├── backend features map DB rows → domain roots
-    │       └── See TodosService.mapTodo() for the pattern
+    ├── backend services map results → shared DTOs
+    │       └── See toTodoResponse() in TodosService.ts for the pattern
     │
-    └── frontend consumes domain types directly via imports
+    └── browser client consumes the shared API contract
 ```
 
 ### Backend mapping pattern
 
-The backend maps its internal DB representation into the domain root. A plain function (not a class method) does the transformation:
+The service maps its results to shared DTOs. When no intermediate domain object is needed, a plain function can map a DB row directly:
 
 ```ts
-function mapTodo(dbTodo: DbTodo): Todo {
+function toTodoResponse(dbTodo: DbTodo): TodoResponse {
   return {
     id: dbTodo.id,
     content: dbTodo.content,
     completed: dbTodo.completed,
-    createdAt: dbTodo.createdAt,
+    createdAt: dbTodo.createdAt.toISOString(),
   };
 }
 ```
 
-`DbTodo` is the Drizzle-inferred persistence type. `Todo` is the domain root. The service layer returns domain types, never raw DB rows.
+`DbTodo` is the Drizzle-inferred persistence type. `TodoResponse` reuses the domain `Todo` fields and declares `createdAt` as an ISO timestamp string. `TodosService` serializes the date before returning the DTO, so `TodosApi` can use it directly.
 
 ## Don't overcook it
 

@@ -2,12 +2,14 @@ import { serializeError } from "serialize-error";
 import { createContainer } from "./container";
 import { Logger } from "./lib/Logger";
 import { sleep } from "./lib/sleep";
+import { Config } from "./shared/Config";
 import { Migrator } from "./shared/migrations/Migrator";
 import { OnDeinit } from "./shared/OnDeinit";
 import { OnInit } from "./shared/OnInit";
 
 const logger = Logger.for("main");
 const container = createContainer();
+Logger.setLogLevel(container.get(Config).logLevel);
 
 process.title = "the_application_name";
 

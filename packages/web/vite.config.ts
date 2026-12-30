@@ -3,7 +3,7 @@ import tailwindcss from "@tailwindcss/vite";
 import { pages } from "@the_application_name/common";
 import react from "@vitejs/plugin-react";
 import { fullViteGluePlugin, getHtmlInputsFromPages } from "fullstack-vite-glue/vite";
-import { defineConfig, loadEnv } from "vite";
+import { defineConfig, loadEnv, type Plugin } from "vite";
 
 const projectRoot = resolve(import.meta.dirname, "../..");
 
@@ -12,10 +12,11 @@ export default defineConfig(({ mode }) => {
 
   return {
     appType: "mpa",
-    plugins: [fullViteGluePlugin(env, pages), react(), tailwindcss()],
+    envDir: projectRoot,
+    plugins: [devApiLatency, fullViteGluePlugin(env, pages), react(), tailwindcss()],
     server: {
       proxy: {
-        "^/api(?:[/?]|$)": "http://localhost:8080",
+        [apiPath.source]: `http://localhost:${process.env.PORT ?? "8080"}`,
       },
     },
     resolve: {
@@ -30,3 +31,19 @@ export default defineConfig(({ mode }) => {
     },
   };
 });
+
+const apiPath = /^\/api(?:[/?]|$)/;
+const apiDelayMs = 150;
+
+const devApiLatency: Plugin = {
+  name: "dev-api-latency",
+  configureServer(server) {
+    server.middlewares.use((req, _res, next) => {
+      if (apiPath.test(req.url ?? "")) {
+        setTimeout(next, apiDelayMs);
+      } else {
+        next();
+      }
+    });
+  },
+};

@@ -12,7 +12,7 @@ export function useLoading<K extends Key | Key[], TOutput>(
     error: swr.error,
     isLoading: !swr.error && swr.data === undefined,
     isError: Boolean(swr.error),
-    reload: () => swr.mutate(undefined, { revalidate: true }),
+    reload: () => swr.mutate(),
     mutate: swr.mutate,
   };
 }
@@ -23,4 +23,6 @@ const SWR_DEFAULT_OPTIONS = {
   revalidateOnReconnect: false,
   revalidateIfStale: false,
   shouldRetryOnError: false,
-};
+  // always suspense
+  suspense: true,
+} as const;

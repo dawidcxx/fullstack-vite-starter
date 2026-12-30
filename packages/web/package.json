@@ -4,12 +4,15 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "dev": "bun --env-file=../../.env run vite",
     "typecheck": "tsc -b",
     "build": "tsc -b && vite build",
     "test": "vitest run"
   },
   "dependencies": {
+    "@orpc/client": "2.0.0-beta.55",
+    "@orpc/contract": "2.0.0-beta.55",
+    "@orpc/openapi": "2.0.0-beta.55",
     "@tailwindcss/vite": "^4.2.2",
     "@the_application_name/common": "workspace:*",
     "fullstack-vite-glue": "^0.1.2",

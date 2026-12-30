@@ -10,6 +10,7 @@ export class Config {
     return this.overridesMap.ttlCacheSize ?? 10000;
   }
 
+
   public get logLevel(): LogLevel {
     if (!isNil(this.overridesMap.logLevel)) {
       return this.overridesMap.logLevel;

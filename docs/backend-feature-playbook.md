@@ -3,35 +3,22 @@
 This guide defines how to add a backend feature in this repository.
 Treat domain names as placeholders (users, documents, items, comments, etc.). This guide is intentionally domain-agnostic.
 
-## 1) Start Boundary: Register A New Root Route
+## 1) Register A Feature In The Root API
 
-Root API composition lives in `packages/backend/src/shared/HttpServer.ts`, inside `buildRoutes()`.
+[`backendApiContract`](../packages/common/src/api/backendApiContract.ts) composes the feature contracts. [`BackendApi`](../packages/backend/src/shared/BackendApi.ts) implements that root by composing the feature routers. `HttpServer` mounts the API sub-app under `/api` with Hono's `mount` middleware, which strips the mount prefix before dispatching to oRPC.
 
-Current pattern:
-
-- Build two Hono instances: one app-level router and one API router.
-- Mount feature routers into the API router with `api.route("/", featureApi.build())`.
-- Mount API router into app with `app.route("/api", api)`.
-
-For a new feature:
-
-- Inject the new `{Feature}Api` into `HttpServer` constructor.
-- Register it in `buildRoutes()` using the same root mount style.
-- Keep feature route paths inside the feature contract/API class (for example `/users`, `/documents/:id`).
-
-Why this matters:
-
-- Every feature is composed at one backend root (`/api`).
-- Feature routers remain independently testable and modular.
+- Add the feature contract to `backendApiContract`, then inject `{Feature}Api` into `BackendApi` and add its router under the same key.
+- Define paths relative to `/api` in the shared contract (for example `/users`, `/documents/{id}`). The composition key namespaces client calls; explicit OpenAPI paths determine the HTTP URLs.
+- Don't add a feature-specific Hono mount, browser client, or spec generator.
 
 ## 2) Canonical Backend Feature Shape
 
 Use this folder shape under `packages/backend/src/features/{domain}`:
 
-- `{Domain}Api.ts`: HTTP adapters, request parsing/validation, response status codes.
+- `{Domain}Api.ts`: binds the feature's oRPC contract to the service.
 - `{Domain}Service.ts`: business logic and DB operations.
 - `model/`: one or more Drizzle table files for the domain (`{entity}Table.ts` pattern). A single-table domain may keep one primary file such as `{domain}Table.ts`.
-- `error/{domain}Errors.ts`: domain-specific errors annotated with HTTP metadata.
+- `error/{domain}Errors.ts`: domain-specific errors.
 
 Suggested folder shape example:
 
@@ -44,21 +31,22 @@ Suggested folder shape example:
 
 API layer (`{Domain}Api`):
 
-- Use shared contract paths and schemas from common package.
-- Parse request input with valibot (`v.parse(...)`) in handlers.
-- Translate service outputs to HTTP responses and status codes.
+- Implement the contract with `implement(contract)`, bind procedures with `.handler(...)`, and assemble them with `.router(...)`.
+- Let oRPC validate inputs and outputs against the shared Valibot schemas. Pass through service DTOs and assemble response envelopes as required by the contract.
+- Return the feature router from `build()`. See [`TodosApi.ts`](../packages/backend/src/features/todos/TodosApi.ts). The root `BackendApi` owns the Hono adapter and `OpenAPIHandler`.
 
 Service layer (`{Domain}Service`):
 
 - No HTTP concerns.
 - No raw request parsing.
 - Run business logic and data persistence.
+- Map results to shared DTOs before returning them to the API.
 - Throw domain errors for exceptional state.
 
 Error mapping:
 
-- Decorate domain errors with `@HttpError({ status })`.
-- This feeds the global Hono error handler path.
+- Declare expected API errors in the procedure's `.errors(...)` map and translate known service errors in the binding with the typed `errors` helpers (for example, `errors.NOT_FOUND(...)`).
+- Don't rely on the Hono fallback error handler to translate service errors inside oRPC procedures.
 
 ## 4) Database + Migration Pattern
 
@@ -111,50 +99,46 @@ Practical guidance:
 
 ## 7) End Boundary: Expose Feature Through Shared API Contract
 
-Shared API exposure pattern lives in common package contract files, using `{domain}Contract.ts` style.
-
-Authoritative pattern location:
-
-- `packages/common/src/api/{domain}Contract.ts`
+Use [`todosContract.ts`](../packages/common/src/api/todosContract.ts) as the reference.
 
 For a new domain contract:
 
 - Create `packages/common/src/api/{domain}Contract.ts`.
-- Define valibot schemas for request/params/response.
-- Export `{domain}Contract` object with method/path/request/params/response entries.
-- Export inferred TypeScript types from those schemas.
+- Define platform-agnostic Valibot schemas for inputs and outputs. Reuse domain fields where they match the wire format; don't import backend or browser code.
+- Build procedures with `oc` and declare the HTTP method, path, and any non-default success status with `.meta(openapi(...))`.
+- To keep path params and request bodies separate, use `inputStructure: "detailed"` and wrap the input schema in `object({ params: ... })` or `object({ body: ... })` as appropriate.
+- Declare an `.output(...)` schema for each procedure and export inferred types where callers need them.
 - Re-export from `packages/common/src/api/index.ts`.
 
 Contract shape example:
 
 ```ts
 export const todosContract = {
-  list: {
-    method: "GET",
-    path: "/todos",
-    response: TodoListResponse,
-  },
-} as const;
+  list: oc.meta(openapi({ method: "GET", path: "/todos" })).output(TodoListResponse),
+};
 ```
 
-Use the same structure for any domain contract (for example `usersContract`, `documentsContract`, `itemsContract`).
+### OpenAPI generation
 
-Backend usage:
+[`generate-openapi.ts`](../packages/common/scripts/generate-openapi.ts) takes the root contract, so new features are included automatically. Generate the spec from `common` without starting the backend:
 
-- Import contract constants and schemas in `{Domain}Api.ts`.
-- Use contract `path` fields for Hono route registration.
-- Parse inputs against the same shared schemas.
+```sh
+bun --cwd packages/common run --silent openapi > openapi.json
+```
 
-This is the endpoint of this guide: a feature is considered API-exposed when its shared contract is defined and exported from common API index.
+### Browser usage
+
+Use the shared `backendApi` client from [`apis.ts`](../packages/web/src/lib/apis.ts), for example `backendApi.todos.list()`. The browser runs request and response validation only in development; the backend still validates both against the shared Valibot schemas in every environment.
 
 ## Quick Agent Checklist
 
-- Route registered in `HttpServer.buildRoutes()` under `/api`.
+- Feature registered under matching keys in `backendApiContract` and `BackendApi`.
 - Feature API class bound in container.
 - `packages/backend/src/container.ts` checked and updated for any feature wiring changes.
-- API class validates/parses input and returns HTTP responses.
-- Service class owns domain logic and persistence.
-- Domain errors use `@HttpError` metadata.
+- API class implements the contract and returns a feature router.
+- Service class owns domain logic, persistence, and DTO mapping.
+- Expected service errors map to declared API errors.
 - Migrations and one or more table mappings are added when persistence changes.
 - Hook bindings are added when init/deinit behavior is needed.
-- Shared `{domain}Contract.ts` exists and is exported from common API index.
+- Shared `{domain}Contract.ts` is exported from the common API index and included in OpenAPI generation.
+- Verify the generated spec and exercise the mounted HTTP routes.

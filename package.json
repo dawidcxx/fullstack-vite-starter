@@ -19,7 +19,7 @@
     "build:backend": "bun --filter @the_application_name/backend build",
     "build:web": "bun --filter @the_application_name/web build",
     "build:common": "bun --filter @the_application_name/common build",
-    "start": "NODE_ENV=production bun ./packages/backend/dist/main.js",
+    "start": "NODE_ENV=production bun --no-env-file ./packages/backend/dist/main.js",
     "test": "bun run build:common && bun --filter '*' test"
   }
 }

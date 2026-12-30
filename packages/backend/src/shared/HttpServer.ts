@@ -8,11 +8,12 @@ import { pickByPrefix } from "fullstack-vite-glue/lib";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
+import { mount } from "hono/mount";
 import { secureHeaders } from "hono/secure-headers";
-import { TodosApi } from "@/features/todos/TodosApi";
 import { honoJsErrorHandler } from "@/lib/honoJsApiErrorHandler";
 import { Logger } from "@/lib/Logger";
 import { requestObservability } from "@/lib/requestObservability";
+import { BackendApi } from "./BackendApi";
 import { Config } from "./Config";
 import type { OnDeinit } from "./OnDeinit";
 import type { OnInit } from "./OnInit";
@@ -23,7 +24,7 @@ export class HttpServer implements OnDeinit, OnInit {
 
   constructor(
     private readonly config = inject(Config),
-    private readonly todosApi = inject(TodosApi),
+    private readonly backendApi = inject(BackendApi),
   ) {}
 
   async init() {
@@ -67,9 +68,8 @@ export class HttpServer implements OnDeinit, OnInit {
 
     const fallBackErrorHandlerLogger = Logger.for("api.onError");
     api.onError(honoJsErrorHandler(fallBackErrorHandlerLogger));
-    api.use("*", requestObservability());
-    api.route("/", this.todosApi.build());
-    app.route("/api", api);
+    api.use("*", this.backendApi.middleware());
+    app.all("/api/*", requestObservability(), mount(api.fetch));
 
     logger.info("Registered API routes", {
       routes: app.routes.map((it) => [it.method, it.path]),
