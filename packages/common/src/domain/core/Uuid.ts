@@ -1,15 +1,10 @@
-import { parse as vParse, pipe, safeParse, string, transform, uuid } from "valibot";
+import { brand, type InferOutput, parse as vParse, pipe, safeParse, string, uuid } from "valibot";
 
-export type Uuid = string & { __type: "UUID" };
-
-export const Uuid = pipe(
-  string(),
-  uuid(),
-  transform((it) => it as Uuid),
-);
+export const Uuid = pipe(string(), uuid(), brand("Uuid"));
+export type Uuid = InferOutput<typeof Uuid>;
 
 export function generateId() {
-  return crypto.randomUUID() as Uuid;
+  return uuidFromString(crypto.randomUUID());
 }
 
 export function displayShortUuid(uuid: Uuid): string {

@@ -3,6 +3,7 @@ import { createContainer } from "./container";
 import { Logger } from "./lib/Logger";
 import { sleep } from "./lib/sleep";
 import { Config } from "./shared/Config";
+import { HttpServer } from "./shared/HttpServer";
 import { Migrator } from "./shared/migrations/Migrator";
 import { OnDeinit } from "./shared/OnDeinit";
 import { OnInit } from "./shared/OnInit";
@@ -21,8 +22,9 @@ try {
 }
 
 try {
-  const toInit: OnInit[] = container.get(OnInit, { multi: true });
+  const toInit: OnInit[] = container.get(OnInit, { multi: true, optional: true }) ?? [];
   await Promise.all(toInit.map((initable) => initable.init()));
+  await container.get(HttpServer).init();
 } catch (e) {
   logger.error("Failed to run init hooks", { error: serializeError(e) });
   process.exit(1);

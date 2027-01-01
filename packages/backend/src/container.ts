@@ -1,15 +1,18 @@
 import { Container } from "@needle-di/core";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
-import { TodosApi } from "./features/todos/TodosApi";
-import { BackendApi } from "./shared/BackendApi";
+import { authProviders } from "./features/auth/authProviders";
+import { BackendGraph } from "./features/graph/BackendGraph";
+import { todosProviders } from "./features/todos/todosProviders";
 import { Cache } from "./shared/Cache";
 import { Config } from "./shared/Config";
 import { DB, DB_SQL, type Sql } from "./shared/Db";
+import { EventBus } from "./shared/events/EventBus";
+import { InMemoryEventBus } from "./shared/events/InMemoryEventBus";
 import { HttpServer } from "./shared/HttpServer";
+import { InMemoryCache } from "./shared/InMemoryCache";
 import { Migrator } from "./shared/migrations/Migrator";
 import { OnDeinit } from "./shared/OnDeinit";
-import { OnInit } from "./shared/OnInit";
 
 export function createContainer(): Container {
   const container = new Container();
@@ -19,8 +22,14 @@ export function createContainer(): Container {
   container.bind(Migrator);
   container.bind({
     provide: Cache,
-    useFactory(container) {
-      return new Cache(container.get(Config).ttlCacheSize);
+    useFactory(container): Cache {
+      return new InMemoryCache(container.get(Config).ttlCacheSize);
+    },
+  });
+  container.bind({
+    provide: EventBus,
+    useFactory(): EventBus {
+      return new InMemoryEventBus();
     },
   });
   container.bind({
@@ -35,18 +44,10 @@ export function createContainer(): Container {
       return drizzle(container.get(DB_SQL) as Sql);
     },
   });
-  container.bind(BackendApi);
   container.bind(HttpServer);
 
-  // Todos feature
-  container.bind(TodosApi);
-
-  // Initables
-  container.bind({
-    multi: true,
-    provide: OnInit,
-    useExisting: HttpServer,
-  });
+  container.bindAll(authProviders, todosProviders);
+  container.bind(BackendGraph);
 
   // De-initables
   container.bind({

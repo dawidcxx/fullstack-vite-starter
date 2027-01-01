@@ -5,48 +5,44 @@ Treat domain names as placeholders (users, documents, items, comments, etc.). Th
 
 ## 1) Register A Feature In The Root API
 
-[`backendApiContract`](../packages/common/src/api/backendApiContract.ts) composes the feature contracts. [`BackendApi`](../packages/backend/src/shared/BackendApi.ts) implements that root by composing the feature routers. `HttpServer` mounts the API sub-app under `/api` with Hono's `mount` middleware, which strips the mount prefix before dispatching to oRPC.
+[`graph.ts`](../packages/common/src/graph.ts) defines the shared Valiql graph. [`BackendGraph`](../packages/backend/src/features/graph/BackendGraph.ts) implements it, and `HttpServer` mounts the Valiql middleware under `/api`.
 
-- Add the feature contract to `backendApiContract`, then inject `{Feature}Api` into `BackendApi` and add its router under the same key.
-- Define paths relative to `/api` in the shared contract (for example `/users`, `/documents/{id}`). The composition key namespaces client calls; explicit OpenAPI paths determine the HTTP URLs.
-- Don't add a feature-specific Hono mount, browser client, or spec generator.
+- Add nodes, root queries, and mutations to the shared graph as needed, then bind their resolvers in `BackendGraph`.
+- Don't add a feature-specific Hono mount or browser client.
 
 ## 2) Canonical Backend Feature Shape
 
 Use this folder shape under `packages/backend/src/features/{domain}`:
 
-- `{Domain}Api.ts`: binds the feature's oRPC contract to the service.
 - `{Domain}Service.ts`: business logic and DB operations.
 - `model/`: one or more Drizzle table files for the domain (`{entity}Table.ts` pattern). A single-table domain may keep one primary file such as `{domain}Table.ts`.
 - `error/{domain}Errors.ts`: domain-specific errors.
 
 Suggested folder shape example:
 
-- `packages/backend/src/features/{domain}/{Domain}Api.ts`
 - `packages/backend/src/features/{domain}/{Domain}Service.ts`
 - `packages/backend/src/features/{domain}/model/{entity}Table.ts`
 - `packages/backend/src/features/{domain}/error/{domain}Errors.ts`
 
 ## 3) Responsibility Split (Important)
 
-API layer (`{Domain}Api`):
+API layer (`BackendGraph`):
 
-- Implement the contract with `implement(contract)`, bind procedures with `.handler(...)`, and assemble them with `.router(...)`.
-- Let oRPC validate inputs and outputs against the shared Valibot schemas. Pass through service DTOs and assemble response envelopes as required by the contract.
-- Return the feature router from `build()`. See [`TodosApi.ts`](../packages/backend/src/features/todos/TodosApi.ts). The root `BackendApi` owns the Hono adapter and `OpenAPIHandler`.
+- Bind query, edge, and mutation resolvers to the feature service.
+- Let Valiql validate inputs and outputs against the shared Valibot schemas.
 
 Service layer (`{Domain}Service`):
 
 - No HTTP concerns.
 - No raw request parsing.
 - Run business logic and data persistence.
-- Map results to shared DTOs before returning them to the API.
+- Return shared domain types or DTOs from service methods. Never return database rows or Drizzle entity types to callers.
+- Define explicit row-to-domain or row-to-DTO mapping functions at the bottom of the service file.
 - Throw domain errors for exceptional state.
 
 Error mapping:
 
-- Declare expected API errors in the procedure's `.errors(...)` map and translate known service errors in the binding with the typed `errors` helpers (for example, `errors.NOT_FOUND(...)`).
-- Don't rely on the Hono fallback error handler to translate service errors inside oRPC procedures.
+- Throw Valiql errors, such as `NotFoundError`, for expected API failures.
 
 ## 4) Database + Migration Pattern
 
@@ -71,8 +67,8 @@ Agent rule:
 
 For each new feature:
 
-- Bind `{Feature}Api` in the container.
-- Ensure any dependencies used by service/API classes are also bound.
+- Bind the feature service in the container and inject it into `BackendGraph` as needed.
+- Ensure any dependencies used by services are also bound.
 - Keep shared infrastructure bindings in the shared section (config, DB, cache, migrator, server).
 
 ## 6) Lifecycle Hooks: OnInit And OnDeinit
@@ -97,48 +93,23 @@ Practical guidance:
 - Add `OnDeinit` when a feature owns resources that must close cleanly.
 - If runtime startup should execute `OnInit` globally, wire it explicitly in `main.ts` similarly to `OnDeinit` retrieval.
 
-## 7) End Boundary: Expose Feature Through Shared API Contract
+## 7) End Boundary: Expose Feature Through The Shared Graph
 
-Use [`todosContract.ts`](../packages/common/src/api/todosContract.ts) as the reference.
-
-For a new domain contract:
-
-- Create `packages/common/src/api/{domain}Contract.ts`.
-- Define platform-agnostic Valibot schemas for inputs and outputs. Reuse domain fields where they match the wire format; don't import backend or browser code.
-- Build procedures with `oc` and declare the HTTP method, path, and any non-default success status with `.meta(openapi(...))`.
-- To keep path params and request bodies separate, use `inputStructure: "detailed"` and wrap the input schema in `object({ params: ... })` or `object({ body: ... })` as appropriate.
-- Declare an `.output(...)` schema for each procedure and export inferred types where callers need them.
-- Re-export from `packages/common/src/api/index.ts`.
-
-Contract shape example:
-
-```ts
-export const todosContract = {
-  list: oc.meta(openapi({ method: "GET", path: "/todos" })).output(TodoListResponse),
-};
-```
-
-### OpenAPI generation
-
-[`generate-openapi.ts`](../packages/common/scripts/generate-openapi.ts) takes the root contract, so new features are included automatically. Generate the spec from `common` without starting the backend:
-
-```sh
-bun --cwd packages/common run --silent openapi > openapi.json
-```
+- Define platform-agnostic Valibot schemas for inputs and outputs under `packages/common/src/domain/`. Don't import backend or browser code.
+- Reference those schemas from the nodes and mutations in [`graph.ts`](../packages/common/src/graph.ts).
 
 ### Browser usage
 
-Use the shared `backendApi` client from [`apis.ts`](../packages/web/src/lib/apis.ts), for example `backendApi.todos.list()`. The browser runs request and response validation only in development; the backend still validates both against the shared Valibot schemas in every environment.
+Use the shared Valiql `backendApi` client from [`apis.ts`](../packages/web/src/lib/apis.ts) for queries and mutations.
 
 ## Quick Agent Checklist
 
-- Feature registered under matching keys in `backendApiContract` and `BackendApi`.
-- Feature API class bound in container.
+- Feature registered under matching keys in the shared graph and `BackendGraph`.
+- Feature service bound in the container.
 - `packages/backend/src/container.ts` checked and updated for any feature wiring changes.
-- API class implements the contract and returns a feature router.
+- `BackendGraph` binds the resolvers to the service.
 - Service class owns domain logic, persistence, and DTO mapping.
-- Expected service errors map to declared API errors.
+- Expected failures use Valiql errors.
 - Migrations and one or more table mappings are added when persistence changes.
 - Hook bindings are added when init/deinit behavior is needed.
-- Shared `{domain}Contract.ts` is exported from the common API index and included in OpenAPI generation.
-- Verify the generated spec and exercise the mounted HTTP routes.
+- Exercise the mounted HTTP routes through the Valiql client.

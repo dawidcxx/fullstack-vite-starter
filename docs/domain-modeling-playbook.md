@@ -4,7 +4,7 @@ Domain-first design. Model the domain before writing backend features, database 
 
 ## Workflow: design the domain with an LLM
 
-Before adding a feature, describe the domain to your LLM and iterate on the model first. Ask the LLM to write domain types in `packages/common/src/domain/`. Once the domain shape is solid, follow the [backend feature playbook](backend-feature-playbook.md) to define the shared oRPC contract and bind it to the service.
+Before adding a feature, describe the domain to your LLM and iterate on the model first. Ask the LLM to write domain types in `packages/common/src/domain/`. Once the domain shape is solid, follow the [backend feature playbook](backend-feature-playbook.md) to expose it through the shared Valiql graph and bind it to the service.
 
 ## Structure
 
@@ -14,8 +14,7 @@ packages/common/src/domain/
 ├── core/
 │   ├── index.ts           # barrel for core types
 │   ├── Uuid.ts            # branded UUID type, valibot schema, helpers
-│   ├── JsDate.ts          # Date-safe valibot schema (survives JSON round-trip)
-│   └── JsonObject.ts      # recursive JSON type (use sparingly)
+│   └── JsDate.ts          # Date-safe valibot schema (survives JSON round-trip)
 └── todo/                  # feature domain
     ├── index.ts           # barrel: re-exports domain root
     └── Todo.ts            # domain root: Todo entity
@@ -27,9 +26,17 @@ Foundation types used across feature domains. Add new leaf value types here when
 
 Existing core types:
 
-- **`Uuid`** — branded `string & { __type: "UUID" }` with valibot validation and helpers (`generateId`, `uuidFromString`, `isUuid`, etc.)
+- **`Uuid`** — branded UUID string with Valibot validation and helpers (`generateId`, `uuidFromString`, `isUuid`, etc.)
 - **`JsDate`** — valibot schema that accepts `Date` values and deserializes strings/numbers into `Date` objects for domain use
-- **`JsonObject`** — recursive JSON type; prefer structured domain types over this unless the data is truly opaque
+
+## Branded values
+
+Use Valibot's `brand()` after validation and derive the type with `InferOutput`. This keeps the validators available to ValiQL when it checks responses. Never use a custom `transform()` cast or a handwritten intersection type for branding. Reserve `transform()` for actual conversions such as `JsDate`.
+
+```ts
+export const Uuid = pipe(string(), uuid(), brand("Uuid"));
+export type Uuid = InferOutput<typeof Uuid>;
+```
 
 ## Feature domain roots
 
@@ -38,13 +45,13 @@ Each feature gets its own folder: `domain/{feature}/`. The domain root is a vali
 ### Example (`domain/todo/Todo.ts`)
 
 ```ts
-import { boolean, InferOutput, minLength, object, pipe, string } from "valibot";
-import { Uuid } from "../core";
-import { JsDate } from "../core/JsDate";
+import { boolean, type InferOutput, object } from "valibot";
+import { JsDate, Uuid } from "../core";
+import { TodoNote } from "./TodoNote";
 
 export const Todo = object({
   id: Uuid,
-  content: pipe(string(), minLength(1)),
+  content: TodoNote,
   completed: boolean(),
   createdAt: JsDate,
 });
@@ -67,30 +74,17 @@ Key patterns to follow:
 ```
 domain/ (common package)
     │
-    ├── api/ contracts reuse domain fields and describe the HTTP wire shape
+    ├── graph.ts reuses domain schemas for nodes and mutations
     │
     ├── backend services map results → shared DTOs
-    │       └── See toTodoResponse() in TodosService.ts for the pattern
+    │       └── See mapTodo() in TodosService.ts for the pattern
     │
-    └── browser client consumes the shared API contract
+    └── browser client consumes the shared graph
 ```
 
 ### Backend mapping pattern
 
-The service maps its results to shared DTOs. When no intermediate domain object is needed, a plain function can map a DB row directly:
-
-```ts
-function toTodoResponse(dbTodo: DbTodo): TodoResponse {
-  return {
-    id: dbTodo.id,
-    content: dbTodo.content,
-    completed: dbTodo.completed,
-    createdAt: dbTodo.createdAt.toISOString(),
-  };
-}
-```
-
-`DbTodo` is the Drizzle-inferred persistence type. `TodoResponse` reuses the domain `Todo` fields and declares `createdAt` as an ISO timestamp string. `TodosService` serializes the date before returning the DTO, so `TodosApi` can use it directly.
+The service maps its results to shared DTOs. When no intermediate domain object is needed, a plain function can map a DB row directly, as `mapTodo()` does in `TodosService.ts`.
 
 ## Don't overcook it
 

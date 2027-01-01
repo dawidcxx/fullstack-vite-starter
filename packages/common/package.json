@@ -16,19 +16,16 @@
     "build": "tsc --emitDeclarationOnly && bun run ./build.ts",
     "clean": "rm -rf dist",
     "typecheck": "tsc --noEmit -p ./tsconfig.json",
-    "bundle:watch": "bun build ./src/index.ts --outdir ./dist --target browser --format esm --external valibot --external '@orpc/*' --watch",
+    "bundle:watch": "bun build ./src/index.ts --outdir ./dist --target browser --format esm --external valibot --external 'valiql/*' --watch",
     "types:watch": "tsc --emitDeclarationOnly --watch",
     "dev": "bun run bundle:watch & bun run types:watch",
-    "openapi": "bun run ./scripts/generate-openapi.ts",
     "test": "tsc --noEmit && bun test"
   },
   "dependencies": {
-    "@orpc/contract": "2.0.0-beta.55",
-    "@orpc/openapi": "2.0.0-beta.55",
-    "valibot": "^1.5.0"
+    "valibot": "^1.5.0",
+    "valiql": "0.0.1-dev.1798808647496"
   },
   "devDependencies": {
-    "@orpc/valibot": "2.0.0-beta.55",
     "@types/bun": "^1.4.3",
     "typescript": "~7.1.2"
   }

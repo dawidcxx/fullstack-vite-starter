@@ -5,49 +5,67 @@ import { inject, injectable } from "@needle-di/core";
 import { HttpStatusCodes, invariant, pages } from "@the_application_name/common";
 import { registerFrontend } from "fullstack-vite-glue/hono";
 import { pickByPrefix } from "fullstack-vite-glue/lib";
-import { Hono } from "hono";
+import { type Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
 import { mount } from "hono/mount";
 import { secureHeaders } from "hono/secure-headers";
+import { serializeError } from "serialize-error";
+import { valiqlMiddleware } from "valiql/hono";
+import { OidcApi } from "@/features/auth/provider/oidc/OidcApi";
+import { type SessionEnv, SessionMiddleware } from "@/features/auth/session/SessionMiddleware";
+import { BackendGraph } from "@/features/graph/BackendGraph";
 import { honoJsErrorHandler } from "@/lib/honoJsApiErrorHandler";
 import { Logger } from "@/lib/Logger";
 import { requestObservability } from "@/lib/requestObservability";
-import { BackendApi } from "./BackendApi";
 import { Config } from "./Config";
 import type { OnDeinit } from "./OnDeinit";
-import type { OnInit } from "./OnInit";
 
 @injectable()
-export class HttpServer implements OnDeinit, OnInit {
+export class HttpServer implements OnDeinit {
   private serverRef: ReturnType<typeof serve> | null = null;
 
   constructor(
     private readonly config = inject(Config),
-    private readonly backendApi = inject(BackendApi),
+    private readonly backendGraph = inject(BackendGraph),
+    private readonly oidcApi = inject(OidcApi),
+    private readonly sessionMiddleware = inject(SessionMiddleware),
   ) {}
 
   async init() {
     invariant(this.serverRef === null, "Must not call .init() twice");
     const app = this.buildRoutes();
 
-    this.serverRef = serve({
-      fetch: app.fetch,
-      port: parseInt(this.config.httpPort),
-      hostname: this.config.httpHost,
+    const port = await new Promise<number>((resolve, reject) => {
+      const server = serve(
+        {
+          fetch: app.fetch,
+          port: parseInt(this.config.httpPort),
+          hostname: this.config.httpHost,
+        },
+        (address) => {
+          server.off("error", reject);
+          resolve(address.port);
+        },
+      );
+      this.serverRef = server;
+      server.once("error", reject);
+    }).catch((error) => {
+      this.serverRef = null;
+      throw error;
     });
 
-    logger.info(`Server running at http://${this.config.httpHost}:${this.config.httpPort}`, {
-      port: this.config.httpPort,
-    });
+    logger.info(`Server running at http://${this.config.httpHost}:${port}`, { port });
+    return port;
   }
 
   async deinit() {
+    const server = this.serverRef;
+    if (!server) return;
+
     logger.info("Closing HTTP service");
-    if (this.serverRef) {
-      await new Promise<void>((res) => this.serverRef!.close(() => res()));
-      this.serverRef = null;
-    }
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    this.serverRef = null;
   }
 
   private buildRoutes() {
@@ -68,7 +86,19 @@ export class HttpServer implements OnDeinit, OnInit {
 
     const fallBackErrorHandlerLogger = Logger.for("api.onError");
     api.onError(honoJsErrorHandler(fallBackErrorHandlerLogger));
-    api.use("*", this.backendApi.middleware());
+    api.route("/auth/oidc", this.oidcApi.build());
+    api.use(
+      "*",
+      this.sessionMiddleware.resolveSession,
+      valiqlMiddleware(this.backendGraph.getGraph(), {
+        basePath: "/",
+        getContext: (c: Context<SessionEnv>) => c.get("sessionUser"),
+        mapError: (error) => {
+          logger.error("Unexpected API error", { error: serializeError(error) });
+          return undefined;
+        },
+      }),
+    );
     app.all("/api/*", requestObservability(), mount(api.fetch));
 
     logger.info("Registered API routes", {
@@ -89,7 +119,6 @@ function applySecurityMiddlewares(app: Hono, config: Config) {
       "*",
       cors({
         origin: config.corsOrigins,
-        credentials: true,
         allowMethods: ["GET", "HEAD", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
         allowHeaders: ["Content-Type", "Authorization", "X-Request-Id"],
         maxAge: 600,
