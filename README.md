@@ -21,4 +21,4 @@ bun run dev
 
 - `packages/web` — Vite frontend with React and Tailwind CSS
 - `packages/backend` — Bun/Hono API, Drizzle, and Postgres migrations
-- `packages/common` — shared types, oRPC contracts, and Valibot schemas
+- `packages/common` — shared types, Valiql graph, and Valibot schemas

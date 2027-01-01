@@ -10,6 +10,20 @@ export class Config {
     return this.overridesMap.ttlCacheSize ?? 10000;
   }
 
+  public get appBaseUrl(): string {
+    return this.overridesMap.appBaseUrl ?? process.env["APP_BASE_URL"] ?? "http://localhost:5173";
+  }
+
+  public get oidc(): { issuer: string; clientId: string; clientSecret: string } {
+    return (
+      this.overridesMap.oidc ?? {
+        issuer: process.env["OIDC_ISSUER_URL"] ?? "",
+        clientId: process.env["OIDC_CLIENT_ID"] ?? "",
+        clientSecret: process.env["OIDC_CLIENT_SECRET"] ?? "",
+      }
+    );
+  }
+
   public get logLevel(): LogLevel {
     if (!isNil(this.overridesMap.logLevel)) {
       return this.overridesMap.logLevel;

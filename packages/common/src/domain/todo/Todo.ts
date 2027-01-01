@@ -1,10 +1,11 @@
-import { boolean, InferOutput, minLength, object, pipe, string } from "valibot";
+import { boolean, type InferOutput, object } from "valibot";
 import { Uuid } from "../core";
 import { JsDate } from "../core/JsDate";
+import { TodoNote } from "./TodoNote";
 
 export const Todo = object({
   id: Uuid,
-  content: pipe(string(), minLength(1)),
+  content: TodoNote,
   completed: boolean(),
   createdAt: JsDate,
 });
